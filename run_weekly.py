@@ -43,7 +43,10 @@ def last_finished_week():
         for side in (box.home_lineup, box.away_lineup):
             for p in side or []:
                 if not getattr(p, "on_bye_week", False) and getattr(p, "game_played", 100) < 100:
+                    print(f"ESPN is on week {week}, but {p.name} hasn't played yet, "
+                          f"so the last finished week is {week - 1}.")
                     return week - 1  # games still to play, so last week is the finished one
+    print(f"ESPN is on week {week} and all of its games are done.")
     return week
 
 
@@ -64,25 +67,56 @@ def main():
         print("Before 8 a.m. Pacific - nothing to do yet.")
         return
 
+    if "recap" in args:
+        # Just the Season in Review (manual runs)
+        run("season_recap.py", *(["force"] if force else []))
+        set_output("season recap")
+        return
+
     week = int(week_args[0]) if week_args else last_finished_week()
     if week < 1:
         print("No finished week yet.")
         return
 
-    if Path("docs", f"week-{week}.html").exists() and not force:
-        print(f"Week {week} is already published. Nothing to do.")
+    final = final_week()
+    if week > final:
+        print(f"The fantasy season ended in week {final}. Nothing to publish.")
         return
 
-    print(f"Publishing Week {week}")
-    run("pull_week.py", str(week))
-    run("find_storylines.py", str(week))
-    run("write_paper.py", str(week))
-    run("make_html.py", str(week))
+    if Path("docs", f"week-{week}.html").exists() and not force:
+        print(f"Week {week} is already published.")
+    else:
+        print(f"Publishing Week {week}")
+        run("pull_week.py", str(week))
+        run("find_storylines.py", str(week))
+        run("write_paper.py", str(week))
+        run("make_html.py", str(week))
 
-    # Hand the week number to the GitHub workflow for the commit message
+    # After the championship week, publish the Season in Review too
+    # (season_recap.py skips itself if it's already published)
+    if week == final:
+        run("season_recap.py", "--if-final", str(week))
+
+    set_output(f"week {week}")
+
+
+def final_week():
+    """Last week of the fantasy season (the championship week)."""
+    load_dotenv()
+    league = League(
+        league_id=int(os.environ["LEAGUE_ID"]),
+        year=int(os.environ["SEASON"]),
+        espn_s2=os.environ["ESPN_S2"],
+        swid=os.environ["SWID"],
+    )
+    return max(max(v) for v in league.settings.matchup_periods.values())
+
+
+def set_output(label):
+    """Tell the GitHub workflow what was published, for the commit message."""
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"week={week}\n")
+            f.write(f"label={label}\n")
 
 
 if __name__ == "__main__":

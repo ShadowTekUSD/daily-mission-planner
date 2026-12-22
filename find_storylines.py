@@ -67,6 +67,7 @@ def analyze_matchup(m):
     margin = round(winner["score"] - loser["score"], 2)
 
     result = {
+        "matchup_type": m.get("matchup_type", "NONE"),
         "winner": winner["team"], "winner_owner": winner["owner"], "winner_score": winner["score"],
         "loser": loser["team"], "loser_owner": loser["owner"], "loser_score": loser["score"],
         "margin": margin,
@@ -186,6 +187,7 @@ def main():
             "closest_game": games and min(games, key=lambda g: g["margin"])["winner"],
             "biggest_blowout": games and max(games, key=lambda g: g["margin"])["winner"],
         },
+        "playoff_byes": data.get("playoff_byes", []),
         "standings": data["standings"],
         "recent_transactions": data["transactions"][:RECENT_TRANSACTIONS],
     }

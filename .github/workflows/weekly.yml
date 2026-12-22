@@ -2,10 +2,16 @@ name: Weekly Paper
 
 on:
   schedule:
-    # GitHub uses UTC. 8 a.m. Pacific is 15:00 UTC in summer and 16:00 UTC
-    # in winter, so it fires at both; run_weekly.py skips the early one.
-    - cron: "0 15 * * 2"
-    - cron: "0 16 * * 2"
+    # GitHub uses UTC and ignores daylight saving. These fire at :17 past
+    # the hour (the top of the hour is when GitHub is busiest and most
+    # likely to delay or drop scheduled runs), starting at 8:17 a.m.
+    # Pacific, with backups an hour and two hours later. run_weekly.py
+    # skips any run before 8 a.m. or for a week that's already published,
+    # so the extra runs cost nothing.
+    - cron: "17 15 * * 2"
+    - cron: "17 16 * * 2"
+    - cron: "17 17 * * 2"
+    - cron: "17 18 * * 2"
   workflow_dispatch:
     inputs:
       week:
@@ -13,6 +19,10 @@ on:
         required: false
       force:
         description: "Re-do a week that's already published"
+        type: boolean
+        default: false
+      recap:
+        description: "Only (re)write the Season in Review"
         type: boolean
         default: false
 
@@ -40,15 +50,17 @@ jobs:
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           SWID: ${{ secrets.SWID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python run_weekly.py ${{ inputs.week }} ${{ inputs.force && 'force' || '' }}
+        run: python run_weekly.py ${{ inputs.week }} ${{ inputs.force && 'force' || '' }} ${{ inputs.recap && 'recap' || '' }}
 
       - name: Publish to the website
-        if: steps.build.outputs.week != ''
+        if: steps.build.outputs.label != ''
         run: |
           git config user.name "Daily Mission Planner Bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs
-          git commit -m "Week ${{ steps.build.outputs.week }} edition"
+          # Nothing new (e.g. everything was already published): stop quietly
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish ${{ steps.build.outputs.label }}"
           # Pick up anything pushed from your computer while this was running
           git pull --rebase
           git push

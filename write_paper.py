@@ -34,6 +34,10 @@ owner's mouth as if they actually said it.
 - A starter who scored 0 may have been injured, inactive or on bye. Roast the goose \
 egg; don't claim a reason the data doesn't show.
 - Fantasy teams are the "teams"; owners are the "coaches", "GMs" or "front office".
+- Each game has a matchup_type. NONE is a regular-season game. WINNERS_BRACKET is a \
+playoff game: treat it like the postseason, with elimination drama. Anything else \
+is a consolation game for teams already out of the playoffs: roast it as the toilet \
+bowl. Teams listed in playoff_byes didn't play this week because they earned a bye.
 
 TONE: HEAVY TRASH TALK
 - Bring the heat. Losing teams get roasted, and winners get needled too if they won \
@@ -83,6 +87,10 @@ issue in this exact Markdown format:
 ## The One That Got Away
 <who was dropped, how he scored for nobody, roast the team that cut him>
 
+## Playoff Picture
+<only if any game is a playoff game or anyone had a bye: who advanced, who's out, \
+who rested on a bye. Leave this section out entirely during the regular season.>
+
 ## Week Awards
 <one line each, each with a jab: Player of the Week, Bench Blunder, Bust of the Week, \
 Kicker of the Week, Team of the Week, Toilet Bowl Watch>
@@ -99,6 +107,35 @@ Kicker of the Week, Team of the Week, Toilet Bowl Watch>
 
 Put the line ===GAMES=== on its own line right after the teaser line, so the game \
 recaps can be slotted in there."""
+
+
+PLAYOFF_GAME = """
+
+PLAYOFF MODE: this is a playoff game. Crank it up.
+- The winner gets the full hero treatment: legacy talk, "where were you when", \
+championship-run hype, a spot in league lore. Make the victory feel huge.
+- The loser is ELIMINATED. Roast them harder than any regular-season loss: the \
+lineup call that ended their season, the bench points that could have saved them, \
+the whole year flashing before their eyes. Write it like a season obituary.
+- Swap the "Postgame Pressers" heading for "**Locker Room Reactions:**" (same format: \
+one quote from each side's team source; the loser's should sound devastated)."""
+
+CONSOLATION_GAME = """
+
+CONSOLATION GAME: both teams are already out of the playoffs. Cover it like the \
+toilet bowl it is: mock-serious coverage of a game nobody asked for. The winner gets \
+sarcastic congratulations; the loser gets roasted for losing even this."""
+
+PLAYOFF_EXTRAS = """
+
+PLAYOFF MODE: this is a playoff week.
+- Put "PLAYOFF EDITION" in the teaser line of the masthead.
+- Right after ===GAMES===, add "## Season Obituaries": a short, savage farewell for \
+each team eliminated this week (every loser of a WINNERS_BRACKET game), covering \
+their season in a few lines and the moment it died.
+- The Playoff Picture section is required: who's still alive, who's next, who rested \
+on a bye, and the path to the championship.
+- Retitle "Toilet Bowl Watch" in Week Awards to "Toilet Bowl Champion Watch"."""
 
 
 def write_piece(client, bible, data, task, required_names):
@@ -145,6 +182,9 @@ def main():
 
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from .env
     games = storylines["games"]     # already ordered most dramatic first
+    # In the playoffs, lead with playoff games and save the toilet bowl for last
+    rank = {"WINNERS_BRACKET": 0, "NONE": 1}
+    games = sorted(games, key=lambda g: rank.get(g.get("matchup_type", "NONE"), 2))
     total_out = 0
 
     try:
@@ -159,6 +199,11 @@ def main():
                 "standings": storylines["standings"],
             }
             task = GAME_TASK.format(winner=g["winner"], loser=g["loser"])
+            kind = g.get("matchup_type", "NONE")
+            if kind == "WINNERS_BRACKET":
+                task += PLAYOFF_GAME
+            elif kind != "NONE":
+                task += CONSOLATION_GAME
             text, used = write_piece(client, bible, context, task, [g["winner"], g["loser"]])
             recaps.append(text)
             total_out += used
@@ -169,7 +214,10 @@ def main():
         extras_data["final_scores"] = [
             f"{g['winner']} {g['winner_score']} def. {g['loser']} {g['loser_score']}"
             for g in games]
-        extras, used = write_piece(client, bible, extras_data, EXTRAS_TASK, ["===GAMES==="])
+        playoffs = (any(g.get("matchup_type") == "WINNERS_BRACKET" for g in games)
+                    or storylines.get("playoff_byes"))
+        extras_task = EXTRAS_TASK + (PLAYOFF_EXTRAS if playoffs else "")
+        extras, used = write_piece(client, bible, extras_data, extras_task, ["===GAMES==="])
         total_out += used
     except RuntimeError as err:
         print(f"\nWARNING: the issue couldn't be finished ({err}). Nothing was published.")

@@ -147,10 +147,14 @@ def build_index(docs):
     """Front page listing every issue, newest first."""
     weeks = sorted((int(p.stem.split("-")[1]) for p in docs.glob("week-*.html")),
                    reverse=True)
+    seasons = sorted((p.stem.split("-")[1] for p in docs.glob("season-*.html")),
+                     reverse=True)
     items = "\n".join(
-        f'<li><a href="week-{w}.html">Week {w} Edition</a>'
-        + (' <span class="new">LATEST</span>' if i == 0 else "") + "</li>"
-        for i, w in enumerate(weeks))
+        [f'<li><a href="season-{y}.html"><strong>{y} Season in Review</strong></a></li>'
+         for y in seasons]
+        + [f'<li><a href="week-{w}.html">Week {w} Edition</a>'
+           + (' <span class="new">LATEST</span>' if i == 0 and not seasons else "") + "</li>"
+           for i, w in enumerate(weeks)])
     body = (f"<h1>The Daily Mission Planner</h1>"
             f"<p><em>The Official Paper of Record for Colby's Lunch Money</em></p>"
             f"<h2>The Archives</h2><ul class=\"archive\">{items}</ul>")

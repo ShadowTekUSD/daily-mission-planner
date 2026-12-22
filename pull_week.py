@@ -76,9 +76,17 @@ def main():
     # --- Matchups -----------------------------------------------------------
     matchups = []
     game_dates = []
+    byes = []
     for box in league.box_scores(week=week):
-        if box.home_team == 0 or box.away_team == 0:
-            continue  # bye week placeholder
+        home_ok = hasattr(box.home_team, "team_name")
+        away_ok = hasattr(box.away_team, "team_name")
+        if not (home_ok and away_ok):
+            # Playoff bye: one team has no opponent this week
+            for team, ok in ((box.home_team, home_ok), (box.away_team, away_ok)):
+                if ok:
+                    byes.append({"team": team.team_name, "owner": owner_name(team),
+                                 "bracket": box.matchup_type})
+            continue
         for p in box.home_lineup + box.away_lineup:
             if getattr(p, "game_date", None):
                 game_dates.append(p.game_date)
@@ -87,6 +95,9 @@ def main():
                               box.home_projected, box.home_lineup),
             "away": team_side(box.away_team, box.away_score,
                               box.away_projected, box.away_lineup),
+            # NONE = regular season, WINNERS_BRACKET = playoffs,
+            # anything else = consolation / toilet bowl games
+            "matchup_type": box.matchup_type,
         })
 
     # --- Standings ----------------------------------------------------------
@@ -171,6 +182,7 @@ def main():
         "standings": standings,
         "transactions": transactions,
         "week_moves": moves,
+        "playoff_byes": byes,
     }
 
     Path("data").mkdir(exist_ok=True)
